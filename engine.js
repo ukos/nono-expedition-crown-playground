@@ -1,4 +1,4 @@
-/* EXPEDITION CROWN ― The Royal Survey: engine.js (v0.1)
+/* EXPEDITION CROWN ― The Royal Survey: engine.js (v0.2)
 方式B（独自計算）。数値の出典は BUILD-NOTES.md を参照。
 - 隊員・初期物資・ノード・経路効果・遭難リスク: 個別ZIP版試作
 expedition_crown_prototype.js + standalone_adapter.js（正本の組）
@@ -9,7 +9,7 @@ expedition_crown_prototype.js + standalone_adapter.js（正本の組）
 "use strict";
 
 var SAVE_KEY = "expedition_crown_save_v1";
-var VERSION = "0.1";
+var VERSION = "0.2";
 
 /* ---------- standalone_adapter.js 由来の基本関数（数値そのまま） ---------- */
 function clampStat(v, min, max) {
@@ -104,16 +104,20 @@ function currentNode(state) {
 return state.status === "running"? NODES[state.turn]: null;
 }
 
-/* ---------- 測量記録の保持条件（2026-12-14 ユーザー決定・案2） ----------
-部分達成の成立条件：測量進捗50以上、かつ記録係クララ・ベネットが生存していること。
+/* ---------- 測量記録の保持条件（2026-12-14 ユーザー決定・案2＋到達条件） ----------
+部分達成の成立条件：測量進捗50以上、かつ記録係クララ・ベネットが生存していること、
+かつノード6（王冠峰の測量地点）に到達していること（完了行程5以上）。
+到達条件は早期撤退の抜け道（観測優先×2で進捗70→即撤退で部分達成89%）への
+手当てとして、2026-12-14 にユーザーが係数調整とあわせて承認した追加条件。
 ノード6で測量標を設置した後の撤退でも、この条件を満たせば部分達成とする
 （完全勝利はノード10帰還が条件のため、撤退の上限は部分達成）。 */
+var PARTIAL_MIN_TURN = 5;
 function hasSurveyRecord(state) {
 var clara = null;
 for (var i = 0; i < state.actors.length; i++) {
 if (state.actors[i].id === "clara") clara = state.actors[i];
 }
-return state.surveyProgress >= 50 && !!clara && clara.alive;
+return state.turn >= PARTIAL_MIN_TURN && state.surveyProgress >= 50 && !!clara && clara.alive;
 }
 
 function createGame(seedOrRng) {
@@ -180,7 +184,7 @@ for (var k = 0; k < state.actors.length; k++) {
 var a = state.actors[k];
 if (!a.alive) continue;
 var risk = computeRebellionRisk(a, node.weatherRisk * 0.45 + route.riskMod + shortagePenalty);
-if (rng() < risk * 0.25) {
+if (rng() < risk * 0.175) { /* 遭難係数：試作 0.25 → 0.175（2026-12-14 ユーザー決定のバランス調整。各20,000回実測で最良経路の完全勝利 約24%→約5割が目安） */
 a.alive = false;
 state.logs.push("　アクシデント：" + a.name + "（" + a.role + "）が離脱・遭難した。");
 }
@@ -248,8 +252,8 @@ case "defeat":
 return "生存者0名となり、遠征は失敗に終わりました。";
 case "retreated":
 return state.surveyRecord
-? "測量記録を保持して帰還しました（測量進捗" + state.surveyProgress + "／記録係クララ生存）。部分達成です。"
-: "測量記録を保持できず、部分達成には至りませんでした（条件：測量進捗50以上、かつ記録係クララの生存）。";
+? "測量記録を保持して帰還しました（測量進捗" + state.surveyProgress + "／記録係クララ生存／ノード6到達）。部分達成です。"
+: "測量記録を保持できず、部分達成には至りませんでした（条件：ノード6到達、測量進捗50以上、記録係クララの生存）。";
 default: return "";
 }
 }

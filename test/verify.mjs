@@ -51,17 +51,19 @@ function check(name, cond, detail) {
   check("(b) 帰還（条件未達）として終了", s.outcome === "returned_short", "outcome=" + s.outcome);
 }
 
-/* (c) 撤退 → 案2（進捗50以上＋クララ生存）で部分達成が成立する
-   観測優先×2＋尾根直登：進捗 20+25+25+10=80、クララ生存 */
+/* (c) 撤退 → 案2＋到達条件（進捗50以上＋クララ生存＋ノード6到達）で部分達成が成立する
+   観測優先×2＋尾根直登＋安全迂回×2＝5行程：進捗 20+25+25+10+10+10=100、クララ生存、turn=5 */
 {
   const eng = E.createGame(() => 0.999);
   E.stepRoute(eng, "survey_priority");
   E.stepRoute(eng, "survey_priority");
   E.stepRoute(eng, "ridge_direct");
+  E.stepRoute(eng, "safe_detour");
+  E.stepRoute(eng, "safe_detour");
   E.retreat(eng);
   const s = eng.state;
   check("(c) 撤退で終了", s.status === "finished" && s.outcome === "retreated", "outcome=" + s.outcome);
-  check("(c) 進捗50以上＋クララ生存で記録保持", E.hasSurveyRecord(s) === true && s.surveyRecord === true,
+  check("(c) ノード6到達＋進捗50以上＋クララ生存で記録保持", E.hasSurveyRecord(s) === true && s.surveyRecord === true,
     "survey=" + s.surveyProgress);
   check("(c) 結果文に「部分達成」を含む", E.outcomeDetail(s).includes("部分達成"), E.outcomeDetail(s));
   check("(c) 見出しが「途中撤退（部分達成）」", E.outcomeLabel(s) === "途中撤退（部分達成）", E.outcomeLabel(s));
@@ -89,12 +91,29 @@ function check(name, cond, detail) {
   E.stepRoute(eng, "survey_priority");
   E.stepRoute(eng, "survey_priority");
   E.stepRoute(eng, "ridge_direct");
+  E.stepRoute(eng, "safe_detour");
+  E.stepRoute(eng, "safe_detour");
   const clara = eng.state.actors.find((a) => a.id === "clara");
   check("(c3) クララが遭難している", clara.alive === false);
-  check("(c3) 進捗は50以上", eng.state.surveyProgress >= 50, "survey=" + eng.state.surveyProgress);
+  check("(c3) 進捗は50以上でノード6到達済み", eng.state.surveyProgress >= 50 && eng.state.turn >= 5, "survey=" + eng.state.surveyProgress);
   E.retreat(eng);
   const s = eng.state;
   check("(c3) クララ不在では記録保持にならない", E.hasSurveyRecord(s) === false && s.surveyRecord === false);
+}
+
+/* (c4) 早期撤退の抜け道が塞がれていること：
+   観測優先×2（進捗70・クララ生存）でも、ノード6未到達（turn=2）なら部分達成にならない */
+{
+  const eng = E.createGame(() => 0.999);
+  E.stepRoute(eng, "survey_priority");
+  E.stepRoute(eng, "survey_priority");
+  check("(c4) 進捗は50以上でクララも生存", eng.state.surveyProgress >= 50 &&
+    eng.state.actors.find((a) => a.id === "clara").alive === true, "survey=" + eng.state.surveyProgress);
+  E.retreat(eng);
+  const s = eng.state;
+  check("(c4) ノード6未到達では記録保持にならない", E.hasSurveyRecord(s) === false && s.surveyRecord === false,
+    "turn=" + s.turn);
+  check("(c4) 見出しが「途中撤退」（部分達成なし）", E.outcomeLabel(s) === "途中撤退", E.outcomeLabel(s));
 }
 
 /* (d) 乱数固定（常に0）で遭難多発 → 生存者0で敗北 */

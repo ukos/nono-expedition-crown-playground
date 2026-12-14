@@ -19,7 +19,7 @@ function check(name, cond, detail) {
   check("(a) 測量標が設置されている", s.crownPlanted === true);
   check("(a) 生存者6名以上", E.aliveCount(s) >= 6, "alive=" + E.aliveCount(s));
   check("(a) 完全勝利", s.outcome === "victory", "outcome=" + s.outcome);
-  check("(a) gearは消費されていない（規則未決）", s.supplies.gear === 60, "gear=" + s.supplies.gear);
+  check("(a) gearは安全迂回-3×10で30", s.supplies.gear === 30, "gear=" + s.supplies.gear);
 }
 
 /* (a2) シード付き乱数でも完走できるシードが存在し、再現性があること */
@@ -51,7 +51,8 @@ function check(name, cond, detail) {
   check("(b) 帰還（条件未達）として終了", s.outcome === "returned_short", "outcome=" + s.outcome);
 }
 
-/* (c) 撤退 → 部分達成を勝手に成立させず「判定条件は確定待ち」 */
+/* (c) 撤退 → 案2（進捗50以上＋クララ生存）で部分達成が成立する
+   観測優先×2＋尾根直登：進捗 20+25+25+10=80、クララ生存 */
 {
   const eng = E.createGame(() => 0.999);
   E.stepRoute(eng, "survey_priority");
@@ -60,9 +61,40 @@ function check(name, cond, detail) {
   E.retreat(eng);
   const s = eng.state;
   check("(c) 撤退で終了", s.status === "finished" && s.outcome === "retreated", "outcome=" + s.outcome);
-  check("(c) hasSurveyRecord は null（未確定）", E.hasSurveyRecord(s) === null && s.surveyRecord === null);
-  check("(c) 結果文に「判定条件は確定待ち」を含む", E.outcomeDetail(s).includes("判定条件は確定待ち"), E.outcomeDetail(s));
-  check("(c) 勝利扱いになっていない", s.outcome !== "victory");
+  check("(c) 進捗50以上＋クララ生存で記録保持", E.hasSurveyRecord(s) === true && s.surveyRecord === true,
+    "survey=" + s.surveyProgress);
+  check("(c) 結果文に「部分達成」を含む", E.outcomeDetail(s).includes("部分達成"), E.outcomeDetail(s));
+  check("(c) 見出しが「途中撤退（部分達成）」", E.outcomeLabel(s) === "途中撤退（部分達成）", E.outcomeLabel(s));
+  check("(c) 完全勝利扱いにはなっていない", s.outcome !== "victory");
+}
+
+/* (c2) 進捗不足で撤退 → 部分達成にならない（安全迂回のみ：進捗20のまま） */
+{
+  const eng = E.createGame(() => 0.999);
+  E.stepRoute(eng, "safe_detour");
+  E.stepRoute(eng, "safe_detour");
+  E.retreat(eng);
+  const s = eng.state;
+  check("(c2) 進捗不足では記録保持にならない", E.hasSurveyRecord(s) === false && s.surveyRecord === false,
+    "survey=" + s.surveyProgress);
+  check("(c2) 結果文が部分達成でない", !E.outcomeDetail(s).includes("部分達成です"), E.outcomeDetail(s));
+}
+
+/* (c3) 進捗は足りてもクララが遭難していれば部分達成にならない
+   行程1の遭難判定で2番目（クララ）だけが落ちる脚本乱数 */
+{
+  let calls = 0;
+  const rng = () => (calls++ === 1 ? 0 : 0.999);
+  const eng = E.createGame(rng);
+  E.stepRoute(eng, "survey_priority");
+  E.stepRoute(eng, "survey_priority");
+  E.stepRoute(eng, "ridge_direct");
+  const clara = eng.state.actors.find((a) => a.id === "clara");
+  check("(c3) クララが遭難している", clara.alive === false);
+  check("(c3) 進捗は50以上", eng.state.surveyProgress >= 50, "survey=" + eng.state.surveyProgress);
+  E.retreat(eng);
+  const s = eng.state;
+  check("(c3) クララ不在では記録保持にならない", E.hasSurveyRecord(s) === false && s.surveyRecord === false);
 }
 
 /* (d) 乱数固定（常に0）で遭難多発 → 生存者0で敗北 */
@@ -83,6 +115,20 @@ function check(name, cond, detail) {
   const s = eng.state;
   check("(e) 生存者2名帰還でも完全勝利ではない", s.outcome !== "victory",
     "alive=" + E.aliveCount(s) + " outcome=" + s.outcome);
+}
+
+/* (f) 装備の消費と枯渇効果（2026-12-14 ユーザー採用の提案）
+   尾根直登-8を続けると装備は0になり、枯渇後は遭難判定のリスクが上がる */
+{
+  const eng = E.createGame(() => 0.999);
+  E.stepRoute(eng, "ridge_direct");
+  check("(f) 尾根直登1回で装備-8", eng.state.supplies.gear === 52, "gear=" + eng.state.supplies.gear);
+  E.stepRoute(eng, "survey_priority");
+  check("(f) 観測優先で装備-5", eng.state.supplies.gear === 47, "gear=" + eng.state.supplies.gear);
+  for (let i = 0; i < 8 && eng.state.status === "running"; i++) E.stepRoute(eng, "ridge_direct");
+  const s = eng.state;
+  check("(f) 装備は0で止まる（マイナスにならない）", s.supplies.gear === 0, "gear=" + s.supplies.gear);
+  check("(f) 装備枯渇後も行程は完走できる（乱数0.999）", s.status === "finished" && s.turn === 10, "turn=" + s.turn + " outcome=" + s.outcome);
 }
 
 console.log("\n=== " + pass + " passed, " + fail + " failed ===");

@@ -19,7 +19,7 @@
     display: flex; justify-content: center;
   }
   #app { width: 100%; max-width: 480px; min-height: 100dvh; position: relative; display: flex; flex-direction: column; overflow: hidden; }
-  .ver { position: absolute; right: 8px; bottom: 6px; font-size: 11px; color: rgba(255,255,255,.55); z-index: 30; pointer-events: none; }
+  .ver { position: absolute; right: 8px; bottom: calc(6px + env(safe-area-inset-bottom)); font-size: 11px; color: rgba(255,255,255,.55); z-index: 30; pointer-events: none; }
 
   /* ---------- 共通ボタン（統一サイズ・枠いっぱい・折返しなし・左寄せ） ---------- */
   .btn {
@@ -37,7 +37,7 @@
 
   /* ---------- タイトル画面 ---------- */
   #titleScreen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; z-index: 20;
-    background: #0d1520 url("assets/bg-peak.jpg") center / cover no-repeat; }
+    background: #0d1520 url("assets/bg-peak.jpg") center / cover no-repeat; padding-top: env(safe-area-inset-top); }
   #titleScreen::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(6,12,20,.25), rgba(6,12,20,.78)); }
   #titleScreen > * { position: relative; }
   #titleScreen .logo { width: 88%; margin-top: 9dvh; border-radius: 12px; box-shadow: 0 6px 30px rgba(0,0,0,.55); }
@@ -46,7 +46,7 @@
   #titleHint { font-size: 13px; color: #ffd98a; text-align: center; min-height: 18px; text-shadow: 0 1px 4px #000; }
 
   /* ---------- ゲーム画面 ---------- */
-  #gameScreen { display: none; flex-direction: column; min-height: 100dvh; }
+  #gameScreen { display: none; flex-direction: column; min-height: 100dvh; padding-top: env(safe-area-inset-top); }
   #stageHead { position: relative; height: 168px; flex: none; background: #223 center / cover no-repeat; }
   #stageHead::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(6,12,20,.15), rgba(6,12,20,.82)); }
   #stageHead .inner { position: absolute; inset: auto 0 0 0; padding: 10px 14px; }
@@ -86,7 +86,7 @@
 
   /* ---------- 結果画面 ---------- */
   #resultScreen { display: none; position: absolute; inset: 0; z-index: 15; flex-direction: column; align-items: center;
-    background: #0d1520 url("assets/bg-glacier.jpg") center / cover no-repeat; padding: 10dvh 24px 0; }
+    background: #0d1520 url("assets/bg-glacier.jpg") center / cover no-repeat; padding: calc(10dvh + env(safe-area-inset-top)) 24px env(safe-area-inset-bottom); }
   #resultScreen::before { content: ""; position: absolute; inset: 0; background: rgba(6,12,20,.78); }
   #resultScreen > * { position: relative; }
   #resultTitle { font-size: 32px; font-weight: 900; letter-spacing: .04em; text-align: center; }
@@ -143,7 +143,7 @@
     </div>
   </div>
 
-  <div class="ver">v0.2</div>
+  <div class="ver">v0.2.1</div>
 </div>
 
 <script src="nono-sfx.js"></script>

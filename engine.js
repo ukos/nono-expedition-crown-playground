@@ -1,4 +1,4 @@
-/* EXPEDITION CROWN ― The Royal Survey: engine.js (v0.2)
+/* EXPEDITION CROWN ― The Royal Survey: engine.js (v0.2.1)
 方式B（独自計算）。数値の出典は BUILD-NOTES.md を参照。
 - 隊員・初期物資・ノード・経路効果・遭難リスク: 個別ZIP版試作
 expedition_crown_prototype.js + standalone_adapter.js（正本の組）
@@ -9,7 +9,7 @@ expedition_crown_prototype.js + standalone_adapter.js（正本の組）
 "use strict";
 
 var SAVE_KEY = "expedition_crown_save_v1";
-var VERSION = "0.2";
+var VERSION = "0.2.1";
 
 /* ---------- standalone_adapter.js 由来の基本関数（数値そのまま） ---------- */
 function clampStat(v, min, max) {

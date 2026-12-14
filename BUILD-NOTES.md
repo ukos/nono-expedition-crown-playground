@@ -1,4 +1,4 @@
-# EXPEDITION CROWN ― The Royal Survey　BUILD-NOTES（v0.2）
+# EXPEDITION CROWN ― The Royal Survey　BUILD-NOTES（v0.2.1）
 
 作成：2026-12-14／作業場所：`~/workspace/expedition-crown/`（GitHub へは未 push）
 
@@ -41,7 +41,8 @@
 - 背景：行程1〜5・8〜10は氷河（bg-glacier）、行程6〜7とタイトルは王冠峰（bg-peak）。
 - アプリアイコン：favicon（32／192／512）、apple-touch-icon（180）を設定し、`manifest.webmanifest`（アプリ名 EXPEDITION CROWN ― The Royal Survey、short_name EXPEDITION CROWN、standalone 表示、テーマ色 #0d1520、アイコン192／512）も設定。ホーム画面に追加したとき、このアイコンと名前で起動できる。アイコン画像の実寸は 32／192／180／512 px で確認済み。
 - 保存：localStorage キー `expedition_crown_save_v1` に状態を保存し、復元できる（乱数生成器自体は保存対象外）。
-- バージョン表示 v0.2（画面右下）。v0.2 はバランス調整版（下記）。
+- バージョン表示 v0.2.1（画面右下）。v0.2 はバランス調整版（下記）、v0.2.1 は見切れ対策版。
+- 見切れ対策（v0.2.1、2026-12-14 ユーザー指示）：全画面（タイトル／ゲーム／結果）にステータスバー分の余白として `env(safe-area-inset-top)` の上部パディングを設定し、バージョン表示には下部のセーフエリアも加えた。
 
 ## 検証結果（Node 脚本プレイ、`node test/verify.mjs`、実測）
 **30件すべて合格（30 passed, 0 failed。v0.2 バランス調整に伴い再検証）**

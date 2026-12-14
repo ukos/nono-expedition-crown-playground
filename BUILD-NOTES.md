@@ -39,6 +39,7 @@
 - ボタンは統一高さ56px・枠いっぱい・折り返しなし・左寄せ。
 - 隊員シート（1170×1170、3列×3行）は CSS の background-position で9名を切り出し（並びは指示書の指定表どおり＝企画書の班順）。アイコンシート（1170×196、6種横並び）も同様に切り出し。JPG のマゼンタは純色ではないためキー抜きは行わず、シートのまま切り出し表示。
 - 背景：行程1〜5・8〜10は氷河（bg-glacier）、行程6〜7とタイトルは王冠峰（bg-peak）。
+- アプリアイコン：favicon（32／192／512）、apple-touch-icon（180）を設定し、`manifest.webmanifest`（アプリ名 EXPEDITION CROWN ― The Royal Survey、short_name EXPEDITION CROWN、standalone 表示、テーマ色 #0d1520、アイコン192／512）も設定。ホーム画面に追加したとき、このアイコンと名前で起動できる。アイコン画像の実寸は 32／192／180／512 px で確認済み。
 - 保存：localStorage キー `expedition_crown_save_v1` に状態を保存し、復元できる（乱数生成器自体は保存対象外）。
 - バージョン表示 v0.1（画面右下）。
 

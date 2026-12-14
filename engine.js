@@ -88,9 +88,9 @@ var NODES = [
 ];
 
 var ROUTES = {
-safe_detour: { id: "safe_detour", name: "安全迂回", iconIndex: 3, food: -10, fuel: -8, survey: 0, delta: { fear: -4, wrath: -2}, riskMod: -0.06, desc: "食料-10・燃料-8／恐怖-4・怒り-2／危険低"},
-ridge_direct: { id: "ridge_direct", name: "尾根直登", iconIndex: 4, food: -7, fuel: -5, survey: 10, delta: { fear: 4, ambition: 3}, riskMod: 0.08, desc: "食料-7・燃料-5／測量+10・恐怖+4／危険高"},
-survey_priority:{ id: "survey_priority", name: "観測優先", iconIndex: 5, food: -9, fuel: -7, survey: 25, delta: { respect: 3}, riskMod: 0.0, desc: "食料-9・燃料-7／測量+25・信頼+3"}
+safe_detour: { id: "safe_detour", name: "安全迂回", iconIndex: 3, food: -10, fuel: -8, gear: -3, survey: 0, delta: { fear: -4, wrath: -2}, riskMod: -0.06, desc: "食料-10・燃料-8・装備-3／恐怖-4・怒り-2／危険低"},
+ridge_direct: { id: "ridge_direct", name: "尾根直登", iconIndex: 4, food: -7, fuel: -5, gear: -8, survey: 10, delta: { fear: 4, ambition: 3}, riskMod: 0.08, desc: "食料-7・燃料-5・装備-8／測量+10・恐怖+4／危険高"},
+survey_priority:{ id: "survey_priority", name: "観測優先", iconIndex: 5, food: -9, fuel: -7, gear: -5, survey: 25, delta: { respect: 3}, riskMod: 0.0, desc: "食料-9・燃料-7・装備-5／測量+25・信頼+3"}
 };
 var ROUTE_ORDER = ["safe_detour", "ridge_direct", "survey_priority"];
 
@@ -104,13 +104,16 @@ function currentNode(state) {
 return state.status === "running"? NODES[state.turn]: null;
 }
 
-/* ---------- 未決事項2: 測量記録の保持条件 ----------
-企画書・試作のどちらにも条件の定義がないため、ここでは判定しない。
-条件が確定したら、この関数の返り値（true/false）だけを差し替える。
-現状は null（未確定）を返し、UIは「部分達成：判定条件は確定待ち」と表示する。 */
+/* ---------- 測量記録の保持条件（2026-12-14 ユーザー決定・案2） ----------
+部分達成の成立条件：測量進捗50以上、かつ記録係クララ・ベネットが生存していること。
+ノード6で測量標を設置した後の撤退でも、この条件を満たせば部分達成とする
+（完全勝利はノード10帰還が条件のため、撤退の上限は部分達成）。 */
 function hasSurveyRecord(state) {
-// TODO(expedition: survey-record rule pending) — 条件未確定のため判定しない
-return null;
+var clara = null;
+for (var i = 0; i < state.actors.length; i++) {
+if (state.actors[i].id === "clara") clara = state.actors[i];
+}
+return state.surveyProgress >= 50 && !!clara && clara.alive;
 }
 
 function createGame(seedOrRng) {
@@ -134,7 +137,7 @@ supplies: { food: 100, fuel: 80, gear: 60},
 surveyProgress: 20,
 crownPlanted: false,
 retreatedEarly: false,
-surveyRecord: null, // hasSurveyRecord() の結果（現在は常に null＝未確定）
+surveyRecord: null, // hasSurveyRecord() の結果（撤退時に true/false を確定）
 logs: ["王立測量隊、出発準備完了。王冠峰を目指す。"]
 };
 // rng は保存対象外。復元時は呼び出し側が新しい rng を渡す。
@@ -151,18 +154,22 @@ var route = ROUTES[routeKey] || ROUTES.safe_detour;
 
 state.logs.push("" + node.name + " ― 経路： " + route.name);
 
-/* 物資消費（試作どおり food / fuel のみ）
-TODO(expedition: gear-rule pending) — gear の消費規則は未決のため消費しない */
+/* 物資消費（food / fuel は試作どおり。
+gear は 2026-12-14 ユーザー採用の提案：尾根直登で大きく減る
+（安全迂回-3／観測優先-5／尾根直登-8） */
 state.supplies.food = Math.max(0, state.supplies.food + route.food);
 state.supplies.fuel = Math.max(0, state.supplies.fuel + route.fuel);
+state.supplies.gear = Math.max(0, state.supplies.gear + route.gear);
 if (route.survey) state.surveyProgress = clampStat(state.surveyProgress + route.survey);
 
 for (var i = 0; i < state.actors.length; i++) {
 if (state.actors[i].alive) applyActorDelta(state.actors[i], route.delta);
 }
 
-/* 天候・物資不足による遭難判定（試作どおり） */
-var shortagePenalty = (state.supplies.food === 0? 0.14: 0) + (state.supplies.fuel === 0? 0.14: 0);
+/* 天候・物資不足による遭難判定（試作どおり。
+gear 枯渇時の効果も同方式で 2026-12-14 ユーザー採用：装備が0になると
+食料・燃料の枯渇と同じく遭難リスクが上がり、隊の動揺（怒り+6・恐怖+7）が広がる） */
+var shortagePenalty = (state.supplies.food === 0? 0.14: 0) + (state.supplies.fuel === 0? 0.14: 0) + (state.supplies.gear === 0? 0.14: 0);
 if (shortagePenalty > 0) {
 for (var j = 0; j < state.actors.length; j++) {
 if (state.actors[j].alive) applyActorDelta(state.actors[j], { wrath: 6, fear: 7});
@@ -208,7 +215,7 @@ return state;
 }
 
 /* 途中撤退：帰還扱いで終了する。部分達成の成立は hasSurveyRecord() の
-条件確定後に判定する（現在は未確定）。 */
+hasSurveyRecord()（案2：進捗50以上＋クララ生存）で部分達成を判定する。 */
 function retreat(engine) {
 var state = engine.state;
 if (state.status!== "running") return state;
@@ -225,7 +232,7 @@ switch (state.outcome) {
 case "victory": return "完全勝利";
 case "returned_short": return "帰還（完全勝利ならず）";
 case "defeat": return "敗北";
-case "retreated": return "途中撤退";
+case "retreated": return state.surveyRecord? "途中撤退（部分達成）": "途中撤退";
 default: return "";
 }
 }
@@ -240,9 +247,9 @@ return "生存者" + alive + "名で帰還しましたが、完全勝利の条�
 case "defeat":
 return "生存者0名となり、遠征は失敗に終わりました。";
 case "retreated":
-return state.surveyRecord === null
-? "部分達成：判定条件は確定待ちです（測量記録の保持条件が未確定のため、成立・不成立を判定していません）。"
-: (state.surveyRecord? "測量記録を保持して帰還しました。部分達成です。": "測量記録を保持できず、部分達成には至りませんでした。");
+return state.surveyRecord
+? "測量記録を保持して帰還しました（測量進捗" + state.surveyProgress + "／記録係クララ生存）。部分達成です。"
+: "測量記録を保持できず、部分達成には至りませんでした（条件：測量進捗50以上、かつ記録係クララの生存）。";
 default: return "";
 }
 }

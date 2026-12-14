@@ -162,8 +162,8 @@
 const E = window.ExpeditionEngine;
 const $ = (id) => document.getElementById(id);
 
-/* ---------- 音（統一仕様：AudioContext は click/touchend 内でのみ生成・resume。
-   タイトル最初のタップで音を開始し、開始ボタンは2タップ目で効く） ---------- */
+/* ---------- 音（BGMなし・効果音のみ：2026-12-14 ユーザー決定。
+   AudioContext は click/touchend 内でのみ生成・resume し、ボタンは1タップ目から効く） ---------- */
 let AC = null, master = null, muted = false, audioReady = false;
 function initAudio() {
   if (!AC) {
@@ -306,22 +306,18 @@ $("muteBtn").addEventListener("click", () => {
   if (!muted) playSfx("click");
 });
 
-/* ---------- タイトル（2タップ統一仕様） ---------- */
-function onTitleTap(ev) {
-  if (!audioReady) {
-    initAudio();
-    playSfx("click");
-    const saved = loadSave();
-    if (saved && saved.status === "running") {
-      $("tapStartBtn").style.display = "none";
-      $("continueBtn").style.display = "flex";
-      $("newGameBtn").style.display = "flex";
-      $("titleHint").textContent = "セーブデータがあります";
-    } else {
-      $("titleHint").textContent = "音の準備ができました。もう一度タップで開始します";
-    }
-    return;
+/* ---------- タイトル（BGMなしのため、ボタンは1タップ目から効く） ---------- */
+(function initTitle() {
+  const saved = loadSave();
+  if (saved && saved.status === "running") {
+    $("tapStartBtn").style.display = "none";
+    $("continueBtn").style.display = "flex";
+    $("newGameBtn").style.display = "flex";
+    $("titleHint").textContent = "セーブデータがあります";
   }
+})();
+function onTitleTap(ev) {
+  initAudio();
   if (ev.target === $("tapStartBtn") && $("tapStartBtn").style.display !== "none") {
     playSfx("ok");
     clearSave();
@@ -332,17 +328,16 @@ function onTitleTap(ev) {
   }
 }
 $("titleScreen").addEventListener("click", onTitleTap);
-$("titleScreen").addEventListener("touchend", (ev) => { if (!audioReady) { ev.preventDefault(); onTitleTap(ev); } }, { passive: false });
 
 $("continueBtn").addEventListener("click", (ev) => {
   ev.stopPropagation();
-  if (!audioReady) return;
+  initAudio();
   const saved = loadSave();
   if (saved) { playSfx("ok"); adoptState(saved); }
 });
 $("newGameBtn").addEventListener("click", (ev) => {
   ev.stopPropagation();
-  if (!audioReady) return;
+  initAudio();
   playSfx("ok");
   clearSave();
   engine = E.createGame();

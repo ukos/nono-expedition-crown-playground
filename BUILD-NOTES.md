@@ -32,7 +32,7 @@
 
 ## 効果音について
 - NONO GAMES 標準の効果音モジュール `nono-sfx.js` がローカルに存在したため、その実物をコピーして組み込んだ（新規の合成音への代替ではない）。素材は Kenney CC0 の Interface Sounds から click／confirmation×2／error／back／drop の6ファイルを `assets/sfx/` にコピーし、`SFX_FILES` に登録した。
-- AudioContext は click／touchend のハンドラ内でのみ生成・resume する。タイトル画面の最初のタップで音を開始し、開始ボタン（Tap to Start）は2タップ目で効く統一仕様。♪ボタンで ON/OFF（OFF 時は効果音を止める）。
+- **BGM はなし、効果音のみ**（2026-12-14 ユーザー決定「BGMはなし／効果音あり」）。AudioContext は click／touchend のハンドラ内でのみ生成・resume する。BGM がないためタイトルの2タップゲートは置かず、ボタンは1タップ目から効く（KNOT TOWN と同じ方式）。♪ボタンは効果音の ON/OFF（OFF 時は効果音を止める）。
 
 ## 画面仕様
 - タイトル画面＝ロゴ＋Tap to Start のみ（セーブがある場合は「つづきから／はじめから」を表示）。ゲーム画面・結果画面と分離。

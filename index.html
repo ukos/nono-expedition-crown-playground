@@ -43,7 +43,7 @@
   #titleScreen .logo { width: 88%; margin-top: 9dvh; border-radius: 12px; box-shadow: 0 6px 30px rgba(0,0,0,.55); }
   #titleScreen .mission { margin-top: 14px; font-size: 14px; color: #dce8f4; text-shadow: 0 1px 4px #000; text-align: center; line-height: 1.6; padding: 0 18px; }
   #titleBtns { margin-top: 20px; width: 88%; display: flex; flex-direction: column; gap: 12px; }
-  #titleHint { font-size: 13px; color: #ffd98a; text-align: center; min-height: 18px; text-shadow: 0 1px 4px #000; }
+  #titleBtns .btn { justify-content: center; text-align: center; }
 
   /* ---------- ゲーム画面 ---------- */
   #gameScreen { display: none; flex-direction: column; min-height: 100dvh; padding-top: env(safe-area-inset-top); }
@@ -102,10 +102,8 @@
     <img class="logo" src="assets/logo.jpg" alt="EXPEDITION CROWN ― The Royal Survey">
     <div class="mission">王冠峰に測量標を建て、隊を連れて帰る。<br>王立測量隊、全10行程の遠征。</div>
     <div id="titleBtns">
-      <div id="titleHint"></div>
-      <button class="btn" id="tapStartBtn">Tap to Start</button>
+      <button class="btn" id="newGameBtn">はじめから</button>
       <button class="btn" id="continueBtn" style="display:none">つづきから</button>
-      <button class="btn" id="newGameBtn" style="display:none">はじめから</button>
     </div>
   </div>
 
@@ -143,7 +141,7 @@
     </div>
   </div>
 
-  <div class="ver">v0.2.2</div>
+  <div class="ver">v0.2.3</div>
 </div>
 
 <script src="nono-sfx.js"></script>
@@ -306,28 +304,27 @@ $("muteBtn").addEventListener("click", () => {
   if (!muted) playSfx("click");
 });
 
-/* ---------- タイトル（BGMなしのため、ボタンは1タップ目から効く） ---------- */
+/* ---------- タイトル（BGMなしのため、ボタンは1タップ目から効く。
+   並びは「はじめから」→「つづきから」。「セーブデータがあります」の文は置かない） ---------- */
 (function initTitle() {
   const saved = loadSave();
   if (saved && saved.status === "running") {
-    $("tapStartBtn").style.display = "none";
     $("continueBtn").style.display = "flex";
-    $("newGameBtn").style.display = "flex";
-    $("titleHint").textContent = "セーブデータがあります";
   }
 })();
-function onTitleTap(ev) {
-  initAudio();
-  if (ev.target === $("tapStartBtn") && $("tapStartBtn").style.display !== "none") {
-    playSfx("ok");
-    clearSave();
-    engine = E.createGame();
-    saveGame();
-    render();
-    showGame();
-  }
-}
+function onTitleTap() { initAudio(); }
 $("titleScreen").addEventListener("click", onTitleTap);
+
+/* 「はじめから」の3回確認（恒常ルール）：セーブがある場合のみ、
+   データが消える旨の確認を3回すべて了承した場合だけ消去して開始する。
+   途中で1回でもやめればセーブは残る。セーブが無ければ確認なしで開始する。 */
+function confirmNewGame() {
+  if (!loadSave()) return true;
+  if (!window.confirm("セーブデータがあります。はじめから始めると、今のデータは消えます。よろしいですか？")) return false;
+  if (!window.confirm("本当に消してよろしいですか？　消したデータは元に戻せません。")) return false;
+  if (!window.confirm("最終確認です。データを消して、はじめから始めますか？")) return false;
+  return true;
+}
 
 $("continueBtn").addEventListener("click", (ev) => {
   ev.stopPropagation();
@@ -338,6 +335,7 @@ $("continueBtn").addEventListener("click", (ev) => {
 $("newGameBtn").addEventListener("click", (ev) => {
   ev.stopPropagation();
   initAudio();
+  if (!confirmNewGame()) { playSfx("back"); return; }
   playSfx("ok");
   clearSave();
   engine = E.createGame();

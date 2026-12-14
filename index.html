@@ -44,6 +44,8 @@
   #titleScreen .mission { margin-top: 14px; font-size: 14px; color: #dce8f4; text-shadow: 0 1px 4px #000; text-align: center; line-height: 1.6; padding: 0 18px; }
   #titleBtns { margin-top: 20px; width: 88%; display: flex; flex-direction: column; gap: 12px; }
   #titleBtns .btn { justify-content: center; text-align: center; }
+  #confirmBox { flex-direction: column; gap: 12px; width: 100%; }
+  #confirmText { font-size: 14px; line-height: 1.6; color: #ffd98a; text-align: center; text-shadow: 0 1px 4px #000; }
 
   /* ---------- ゲーム画面 ---------- */
   #gameScreen { display: none; flex-direction: column; min-height: 100dvh; padding-top: env(safe-area-inset-top); }
@@ -104,6 +106,11 @@
     <div id="titleBtns">
       <button class="btn" id="newGameBtn">はじめから</button>
       <button class="btn" id="continueBtn" style="display:none">つづきから</button>
+      <div id="confirmBox" style="display:none">
+        <div id="confirmText"></div>
+        <button class="btn" id="confirmYesBtn">はい、次へ</button>
+        <button class="btn sub" id="confirmNoBtn">やめる</button>
+      </div>
     </div>
   </div>
 
@@ -141,7 +148,7 @@
     </div>
   </div>
 
-  <div class="ver">v0.2.3</div>
+  <div class="ver">v0.2.4</div>
 </div>
 
 <script src="nono-sfx.js"></script>
@@ -315,15 +322,37 @@ $("muteBtn").addEventListener("click", () => {
 function onTitleTap() { initAudio(); }
 $("titleScreen").addEventListener("click", onTitleTap);
 
-/* 「はじめから」の3回確認（恒常ルール）：セーブがある場合のみ、
-   データが消える旨の確認を3回すべて了承した場合だけ消去して開始する。
-   途中で1回でもやめればセーブは残る。セーブが無ければ確認なしで開始する。 */
-function confirmNewGame() {
-  if (!loadSave()) return true;
-  if (!window.confirm("セーブデータがあります。はじめから始めると、今のデータは消えます。よろしいですか？")) return false;
-  if (!window.confirm("本当に消してよろしいですか？　消したデータは元に戻せません。")) return false;
-  if (!window.confirm("最終確認です。データを消して、はじめから始めますか？")) return false;
-  return true;
+/* 「はじめから」の3回確認（恒常ルール）：セーブがある場合のみ、画面内の
+   確認を3段階すべて了承した場合だけ消去して開始する。標準ダイアログ
+   （window.confirm）は端末側で表示を確認できない場合があるため使わない。
+   途中で「やめる」を選べばセーブは残る。セーブが無ければ確認なしで開始する。 */
+const CONFIRM_STEPS = [
+  { text: "セーブデータがあります。はじめから始めると、今のデータは消えます。よろしいですか？", yes: "はい、次へ" },
+  { text: "消したデータは元に戻せません。本当によろしいですか？", yes: "はい、次へ" },
+  { text: "最終確認です。データを消して、はじめから始めますか？", yes: "データを消してはじめから" }
+];
+let confirmStep = 0;
+function showConfirmStep() {
+  const st = CONFIRM_STEPS[confirmStep - 1];
+  $("confirmText").textContent = st.text;
+  $("confirmYesBtn").textContent = st.yes;
+  $("newGameBtn").style.display = "none";
+  $("continueBtn").style.display = "none";
+  $("confirmBox").style.display = "flex";
+}
+function hideConfirm() {
+  confirmStep = 0;
+  $("confirmBox").style.display = "none";
+  $("newGameBtn").style.display = "flex";
+  const saved = loadSave();
+  $("continueBtn").style.display = (saved && saved.status === "running") ? "flex" : "none";
+}
+function startNewGame() {
+  clearSave();
+  engine = E.createGame();
+  saveGame();
+  render();
+  showGame();
 }
 
 $("continueBtn").addEventListener("click", (ev) => {
@@ -335,13 +364,24 @@ $("continueBtn").addEventListener("click", (ev) => {
 $("newGameBtn").addEventListener("click", (ev) => {
   ev.stopPropagation();
   initAudio();
-  if (!confirmNewGame()) { playSfx("back"); return; }
+  if (!loadSave()) { playSfx("ok"); startNewGame(); return; }
+  confirmStep = 1;
+  playSfx("click");
+  showConfirmStep();
+});
+$("confirmYesBtn").addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  initAudio();
+  if (confirmStep < 3) { confirmStep++; playSfx("click"); showConfirmStep(); return; }
   playSfx("ok");
-  clearSave();
-  engine = E.createGame();
-  saveGame();
-  render();
-  showGame();
+  hideConfirm();
+  startNewGame();
+});
+$("confirmNoBtn").addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  initAudio();
+  playSfx("back");
+  hideConfirm();
 });
 </script>
 </body>

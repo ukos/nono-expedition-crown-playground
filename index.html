@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>EXPEDITION CROWN ― The Royal Survey</title>
+<link rel="icon" type="image/png" sizes="32x32" href="assets/icon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    background: #0d1520; color: #eef3f8;
+    display: flex; justify-content: center;
+  }
+  #app { width: 100%; max-width: 480px; min-height: 100dvh; position: relative; display: flex; flex-direction: column; overflow: hidden; }
+  .ver { position: absolute; right: 8px; bottom: 6px; font-size: 11px; color: rgba(255,255,255,.55); z-index: 30; pointer-events: none; }
+
+  /* ---------- 共通ボタン（統一サイズ・枠いっぱい・折返しなし・左寄せ） ---------- */
+  .btn {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; height: 56px; padding: 0 14px;
+    background: rgba(16, 30, 48, .92); color: #eef3f8;
+    border: 1px solid #5b7ba3; border-radius: 10px;
+    font-size: 16px; font-weight: 700; text-align: left;
+    white-space: nowrap; overflow: hidden; cursor: pointer;
+  }
+  .btn:active { background: rgba(46, 78, 116, .95); }
+  .btn small { font-size: 12px; font-weight: 400; color: #b9cadd; overflow: hidden; text-overflow: ellipsis; }
+  .btn.disabled { opacity: .45; pointer-events: none; }
+  .btn.sub { border-color: #44586e; color: #b9cadd; font-weight: 400; }
+
+  /* ---------- タイトル画面 ---------- */
+  #titleScreen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; z-index: 20;
+    background: #0d1520 url("assets/bg-peak.jpg") center / cover no-repeat; }
+  #titleScreen::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(6,12,20,.25), rgba(6,12,20,.78)); }
+  #titleScreen > * { position: relative; }
+  #titleScreen .logo { width: 88%; margin-top: 9dvh; border-radius: 12px; box-shadow: 0 6px 30px rgba(0,0,0,.55); }
+  #titleScreen .mission { margin-top: 14px; font-size: 14px; color: #dce8f4; text-shadow: 0 1px 4px #000; text-align: center; line-height: 1.6; padding: 0 18px; }
+  #titleBtns { margin-top: auto; margin-bottom: 8dvh; width: 88%; display: flex; flex-direction: column; gap: 12px; }
+  #titleHint { font-size: 13px; color: #ffd98a; text-align: center; min-height: 18px; text-shadow: 0 1px 4px #000; }
+
+  /* ---------- ゲーム画面 ---------- */
+  #gameScreen { display: none; flex-direction: column; min-height: 100dvh; }
+  #stageHead { position: relative; height: 168px; flex: none; background: #223 center / cover no-repeat; }
+  #stageHead::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(6,12,20,.15), rgba(6,12,20,.82)); }
+  #stageHead .inner { position: absolute; inset: auto 0 0 0; padding: 10px 14px; }
+  #nodeTitle { font-size: 20px; font-weight: 800; text-shadow: 0 1px 4px #000; }
+  #nodeSub { font-size: 13px; color: #cfe0f0; text-shadow: 0 1px 3px #000; }
+  #muteBtn { position: absolute; top: 10px; right: 10px; width: 42px; height: 42px; border-radius: 50%;
+    border: 1px solid #5b7ba3; background: rgba(16,30,48,.85); color: #eef3f8; font-size: 18px; cursor: pointer; }
+
+  #supplies { display: flex; gap: 8px; padding: 10px 12px 4px; }
+  .sup { flex: 1; display: flex; align-items: center; gap: 7px; background: #16263c; border: 1px solid #33506f; border-radius: 8px; padding: 6px 8px; }
+  .sup .num { font-size: 17px; font-weight: 800; }
+  .sup .lbl { font-size: 11px; color: #b9cadd; }
+  .icon { flex: none; background-image: url("assets/icons.jpg"); background-size: 600% 100%; background-repeat: no-repeat; border-radius: 4px; }
+  .icon.s28 { width: 28px; height: 28px; }
+  .icon.s36 { width: 36px; height: 36px; }
+  #surveyLine { padding: 6px 14px 2px; font-size: 13px; color: #cfe0f0; display: flex; justify-content: space-between; }
+  #surveyBarWrap { margin: 4px 14px 8px; height: 8px; background: #223650; border-radius: 4px; overflow: hidden; }
+  #surveyBar { height: 100%; width: 20%; background: #e8b64c; transition: width .4s; }
+
+  #party { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 6px 12px; }
+  .member { background: #16263c; border: 1px solid #33506f; border-radius: 10px; padding: 7px; }
+  .member.lost { opacity: .42; filter: grayscale(1); }
+  .face { width: 100%; aspect-ratio: 1; border-radius: 6px; background-image: url("assets/portraits.jpg"); background-size: 300% 300%; background-repeat: no-repeat; }
+  .member .nm { font-size: 12px; font-weight: 700; margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .member .rl { font-size: 11px; color: #b9cadd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .member .st { font-size: 11px; margin-top: 2px; }
+  .bars { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+  .bar { display: flex; align-items: center; gap: 4px; font-size: 9px; color: #9db4cc; }
+  .bar .track { flex: 1; height: 4px; background: #223650; border-radius: 2px; overflow: hidden; }
+  .bar .fill { height: 100%; background: #7fa8d0; }
+  .bar.bad .fill { background: #d07f7f; }
+
+  #actions { padding: 8px 12px; display: flex; flex-direction: column; gap: 10px; }
+  #actions .cap { font-size: 13px; color: #cfe0f0; }
+  #log { flex: 1; margin: 4px 12px 14px; background: #0a121e; border: 1px solid #263c57; border-radius: 10px;
+    padding: 10px 12px; font-size: 13px; line-height: 1.7; overflow-y: auto; min-height: 110px; white-space: pre-wrap; }
+
+  /* ---------- 結果画面 ---------- */
+  #resultScreen { display: none; position: absolute; inset: 0; z-index: 15; flex-direction: column; align-items: center;
+    background: #0d1520 url("assets/bg-glacier.jpg") center / cover no-repeat; padding: 10dvh 24px 0; }
+  #resultScreen::before { content: ""; position: absolute; inset: 0; background: rgba(6,12,20,.78); }
+  #resultScreen > * { position: relative; }
+  #resultTitle { font-size: 32px; font-weight: 900; letter-spacing: .04em; text-align: center; }
+  #resultDetail { margin-top: 16px; font-size: 15px; line-height: 1.8; text-align: center; color: #dce8f4; }
+  #resultBtns { margin-top: auto; margin-bottom: 9dvh; width: 100%; display: flex; flex-direction: column; gap: 12px; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- タイトル画面 -->
+  <div id="titleScreen">
+    <img class="logo" src="assets/logo.jpg" alt="EXPEDITION CROWN ― The Royal Survey">
+    <div class="mission">王冠峰に測量標を建て、隊を連れて帰る。<br>王立測量隊、全10行程の遠征。</div>
+    <div id="titleBtns">
+      <div id="titleHint"></div>
+      <button class="btn" id="tapStartBtn">Tap to Start</button>
+      <button class="btn" id="continueBtn" style="display:none">つづきから</button>
+      <button class="btn" id="newGameBtn" style="display:none">はじめから</button>
+    </div>
+  </div>
+
+  <!-- ゲーム画面 -->
+  <div id="gameScreen">
+    <div id="stageHead">
+      <button id="muteBtn" title="効果音 ON/OFF">♪</button>
+      <div class="inner">
+        <div id="nodeTitle">行程 1/10</div>
+        <div id="nodeSub"></div>
+      </div>
+    </div>
+    <div id="supplies">
+      <div class="sup"><span class="icon s28" data-icon="0"></span><span><span class="num" id="supFood">100</span><br><span class="lbl">食料</span></span></div>
+      <div class="sup"><span class="icon s28" data-icon="1"></span><span><span class="num" id="supFuel">80</span><br><span class="lbl">燃料</span></span></div>
+      <div class="sup"><span class="icon s28" data-icon="2"></span><span><span class="num" id="supGear">60</span><br><span class="lbl">装備</span></span></div>
+    </div>
+    <div id="surveyLine"><span>測量進捗 <b id="surveyNum">20</b></span><span id="crownState">測量標：未設置</span><span>生存 <b id="aliveNum">9</b>/9</span></div>
+    <div id="surveyBarWrap"><div id="surveyBar"></div></div>
+    <div id="party"></div>
+    <div id="actions">
+      <div class="cap">次の行程の経路を選んでください</div>
+      <div id="routeBtns" style="display:flex;flex-direction:column;gap:10px"></div>
+      <button class="btn sub" id="retreatBtn">途中撤退する（帰還）</button>
+    </div>
+    <div id="log"></div>
+  </div>
+
+  <!-- 結果画面 -->
+  <div id="resultScreen">
+    <div id="resultTitle"></div>
+    <div id="resultDetail"></div>
+    <div id="resultBtns">
+      <button class="btn" id="againBtn">もう一度遠征する</button>
+    </div>
+  </div>
+
+  <div class="ver">v0.1</div>
+</div>
+
+<script src="nono-sfx.js"></script>
+<script>
+  /* nono-sfx: 使う分だけ登録（Kenney CC0 の Interface Sounds） */
+  SFX_FILES.click = ["click_001.mp3"];
+  SFX_FILES.ok = ["confirmation_001.mp3"];
+  SFX_FILES.done = ["confirmation_003.mp3"];
+  SFX_FILES.err = ["error_002.mp3"];
+  SFX_FILES.back = ["back_001.mp3"];
+  SFX_FILES.drop = ["drop_001.mp3"];
+</script>
+<script src="engine.js"></script>
+<script>
+"use strict";
+const E = window.ExpeditionEngine;
+const $ = (id) => document.getElementById(id);
+
+/* ---------- 音（統一仕様：AudioContext は click/touchend 内でのみ生成・resume。
+   タイトル最初のタップで音を開始し、開始ボタンは2タップ目で効く） ---------- */
+let AC = null, master = null, muted = false, audioReady = false;
+function initAudio() {
+  if (!AC) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) {
+      AC = new Ctx();
+      master = AC.createGain(); master.gain.value = 0.9; master.connect(AC.destination);
+      sfxInit(AC, master, "assets/sfx/");
+    }
+  }
+  if (AC && AC.state === "suspended") AC.resume();
+  audioReady = true;
+}
+function playSfx(name) { if (!muted) sfx(name); }
+
+/* ---------- 状態 ---------- */
+let engine = null;
+function saveGame() {
+  if (!engine) return;
+  try { localStorage.setItem(E.SAVE_KEY, JSON.stringify(engine.state)); } catch (e) {}
+}
+function loadSave() {
+  try {
+    const raw = localStorage.getItem(E.SAVE_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw);
+    if (!s || s.appId !== "expedition_crown" || !Array.isArray(s.actors)) return null;
+    return s;
+  } catch (e) { return null; }
+}
+function clearSave() { try { localStorage.removeItem(E.SAVE_KEY); } catch (e) {} }
+
+function adoptState(state) {
+  engine = { state: state, rng: Math.random };
+  render();
+  if (state.status === "finished") showResult(); else showGame();
+}
+
+/* ---------- 画面遷移 ---------- */
+function showGame() {
+  $("titleScreen").style.display = "none";
+  $("resultScreen").style.display = "none";
+  $("gameScreen").style.display = "flex";
+}
+function showResult() {
+  const s = engine.state;
+  $("gameScreen").style.display = "none";
+  $("titleScreen").style.display = "none";
+  const rs = $("resultScreen");
+  rs.style.display = "flex";
+  rs.style.backgroundImage = 'url("assets/' + (s.outcome === "victory" ? "bg-peak.jpg" : "bg-glacier.jpg") + '")';
+  $("resultTitle").textContent = E.outcomeLabel(s);
+  $("resultDetail").textContent = E.outcomeDetail(s);
+  playSfx(s.outcome === "victory" ? "done" : (s.outcome === "defeat" ? "err" : "back"));
+}
+
+/* ---------- 描画 ---------- */
+const STAT_LABEL = [["wrath", "怒"], ["fear", "恐"], ["respect", "信"], ["loyalty", "規"], ["ambition", "野"]];
+function facePos(i) { return (i % 3) * 50 + "% " + Math.floor(i / 3) * 50 + "%"; }
+
+function render() {
+  const s = engine.state;
+  const node = E.currentNode(s);
+  document.querySelectorAll(".icon").forEach((el) => {
+    el.style.backgroundPosition = (Number(el.dataset.icon) * 20) + "% 0";
+  });
+  if (node) {
+    $("stageHead").style.backgroundImage = 'url("assets/' + (node.nodeId >= 6 && node.nodeId <= 7 ? "bg-peak.jpg" : "bg-glacier.jpg") + '")';
+    $("nodeTitle").textContent = "行程 " + node.nodeId + "/10 ― " + node.name;
+    $("nodeSub").textContent =
+      (node.phase === "outbound" ? "往路" : node.phase === "summit" ? "山頂" : "復路") +
+      "／天候リスク " + Math.round(node.weatherRisk * 100) + "%";
+  }
+  $("supFood").textContent = s.supplies.food;
+  $("supFuel").textContent = s.supplies.fuel;
+  $("supGear").textContent = s.supplies.gear;
+  $("surveyNum").textContent = s.surveyProgress;
+  $("surveyBar").style.width = s.surveyProgress + "%";
+  $("crownState").textContent = "測量標：" + (s.crownPlanted ? "設置済み" : "未設置");
+  $("aliveNum").textContent = E.aliveCount(s);
+
+  $("party").innerHTML = s.actors.map((a, i) =>
+    '<div class="member' + (a.alive ? "" : " lost") + '">' +
+      '<div class="face" style="background-position:' + facePos(i) + '"></div>' +
+      '<div class="nm">' + a.name + "</div>" +
+      '<div class="rl">' + a.role + "</div>" +
+      '<div class="st">' + (a.alive ? "行動可能" : "離脱・遭難") + "</div>" +
+      '<div class="bars">' + STAT_LABEL.map(([k, l]) =>
+        '<div class="bar' + ((k === "wrath" || k === "fear") && a.stats[k] >= 60 ? " bad" : "") + '">' +
+        "<span>" + l + '</span><span class="track"><span class="fill" style="display:block;width:' + a.stats[k] + '%"></span></span>' +
+        "<span>" + a.stats[k] + "</span></div>").join("") +
+      "</div></div>").join("");
+
+  $("routeBtns").innerHTML = E.ROUTE_ORDER.map((key) => {
+    const r = E.ROUTES[key];
+    return '<button class="btn" data-route="' + key + '">' +
+      '<span class="icon s36" data-icon="' + r.iconIndex + '" style="background-position:' + (r.iconIndex * 20) + '% 0"></span>' +
+      "<span>" + r.name + "</span><small>" + r.desc + "</small></button>";
+  }).join("");
+  document.querySelectorAll("[data-route]").forEach((b) => {
+    b.addEventListener("click", () => onRoute(b.dataset.route));
+    b.addEventListener("touchend", () => { if (AC && AC.state === "suspended") AC.resume(); });
+  });
+
+  $("log").textContent = s.logs.slice(-30).join("\n");
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+/* ---------- 操作 ---------- */
+function onRoute(key) {
+  if (!engine || engine.state.status !== "running") return;
+  playSfx("click");
+  E.stepRoute(engine, key);
+  saveGame();
+  render();
+  if (engine.state.status === "finished") showResult();
+}
+
+$("retreatBtn").addEventListener("click", () => {
+  if (!engine || engine.state.status !== "running") return;
+  playSfx("back");
+  E.retreat(engine);
+  saveGame();
+  render();
+  showResult();
+});
+
+$("againBtn").addEventListener("click", () => {
+  playSfx("ok");
+  clearSave();
+  engine = E.createGame();
+  saveGame();
+  render();
+  showGame();
+});
+
+$("muteBtn").addEventListener("click", () => {
+  muted = !muted;
+  $("muteBtn").textContent = muted ? "―" : "♪";
+  if (!muted) playSfx("click");
+});
+
+/* ---------- タイトル（2タップ統一仕様） ---------- */
+function onTitleTap(ev) {
+  if (!audioReady) {
+    initAudio();
+    playSfx("click");
+    const saved = loadSave();
+    if (saved && saved.status === "running") {
+      $("tapStartBtn").style.display = "none";
+      $("continueBtn").style.display = "flex";
+      $("newGameBtn").style.display = "flex";
+      $("titleHint").textContent = "セーブデータがあります";
+    } else {
+      $("titleHint").textContent = "音の準備ができました。もう一度タップで開始します";
+    }
+    return;
+  }
+  if (ev.target === $("tapStartBtn") && $("tapStartBtn").style.display !== "none") {
+    playSfx("ok");
+    clearSave();
+    engine = E.createGame();
+    saveGame();
+    render();
+    showGame();
+  }
+}
+$("titleScreen").addEventListener("click", onTitleTap);
+$("titleScreen").addEventListener("touchend", (ev) => { if (!audioReady) { ev.preventDefault(); onTitleTap(ev); } }, { passive: false });
+
+$("continueBtn").addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  if (!audioReady) return;
+  const saved = loadSave();
+  if (saved) { playSfx("ok"); adoptState(saved); }
+});
+$("newGameBtn").addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  if (!audioReady) return;
+  playSfx("ok");
+  clearSave();
+  engine = E.createGame();
+  saveGame();
+  render();
+  showGame();
+});
+</script>
+</body>
+</html>

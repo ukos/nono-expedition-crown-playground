@@ -82,6 +82,12 @@
 
   #actions { padding: 8px 12px; display: flex; flex-direction: column; gap: 10px; }
   #actions .cap { font-size: 13px; color: #cfe0f0; }
+  #eventBox { background: #2a2113; border: 1px solid #a97e2f; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  #eventTitle { font-size: 16px; font-weight: 800; color: #ffd98a; }
+  #eventText { font-size: 13px; line-height: 1.6; color: #f0e2c4; }
+  .member .fx { font-size: 10px; color: #8fd0a8; margin-top: 2px; line-height: 1.4; }
+  .fc-safe { color: #8fd0a8; } .fc-warn { color: #ffd98a; } .fc-danger { color: #ff9d8a; }
+  #resultScore { margin-top: 14px; font-size: 14px; line-height: 1.7; text-align: center; color: #ffd98a; }
   #log { flex: none; height: 150px; margin: 4px 12px 14px; background: #0a121e; border: 1px solid #263c57; border-radius: 10px;
     padding: 10px 12px; font-size: 13px; line-height: 1.7; overflow-y: auto; white-space: pre-wrap; }
 
@@ -126,7 +132,12 @@
     <div id="surveyBarWrap"><div id="surveyBar"></div></div>
     <div id="party"></div>
     <div id="actions">
-      <div class="cap">次の行程の経路を選んでください</div>
+      <div id="eventBox" style="display:none">
+        <div id="eventTitle"></div>
+        <div id="eventText"></div>
+        <div id="eventBtns" style="display:flex;flex-direction:column;gap:10px"></div>
+      </div>
+      <div class="cap" id="actionsCap">次の行程の経路を選んでください</div>
       <div id="routeBtns" style="display:flex;flex-direction:column;gap:10px"></div>
       <button class="btn sub" id="retreatBtn">途中撤退する（帰還）</button>
     </div>
@@ -137,12 +148,13 @@
   <div id="resultScreen">
     <div id="resultTitle"></div>
     <div id="resultDetail"></div>
+    <div id="resultScore"></div>
     <div id="resultBtns">
       <button class="btn" id="againBtn">もう一度遠征する</button>
     </div>
   </div>
 
-  <div class="ver">v0.2.6</div>
+  <div class="ver">v0.3.0</div>
 </div>
 
 <script src="nono-sfx.js"></script>
@@ -216,6 +228,10 @@ function showResult() {
   rs.style.backgroundImage = 'url("assets/' + (s.outcome === "victory" ? "bg-peak.jpg" : "bg-glacier.jpg") + '")';
   $("resultTitle").textContent = E.outcomeLabel(s);
   $("resultDetail").textContent = E.outcomeDetail(s);
+  const ev2 = E.evaluate(s);
+  $("resultScore").innerHTML = "遠征評価 <b>" + ev2.rank + "</b> ― " + ev2.score + "点<br>" +
+    "<small>測量記録 " + ev2.parts.survey + "／生存者 " + ev2.parts.survivors + "／測量標 " + ev2.parts.marker +
+    "／完全勝利 " + ev2.parts.victory + "／報告 " + ev2.parts.report + "</small>";
   playSfx(s.outcome === "victory" ? "done" : (s.outcome === "defeat" ? "err" : "back"));
 }
 
@@ -249,6 +265,7 @@ function render() {
       '<div class="face" style="background-position:' + facePos(i) + '"></div>' +
       '<div class="nm">' + a.name + "</div>" +
       '<div class="rl">' + a.role + "</div>" +
+      '<div class="fx">' + (E.ROLE_FX[a.id] || "") + "</div>" +
       '<div class="st">' + (a.alive ? "行動可能" : "離脱・遭難") + "</div>" +
       '<div class="bars">' + STAT_LABEL.map(([k, l]) =>
         '<div class="bar' + ((k === "wrath" || k === "fear") && a.stats[k] >= 60 ? " bad" : "") + '">' +
@@ -256,22 +273,52 @@ function render() {
         "<span>" + a.stats[k] + "</span></div>").join("") +
       "</div></div>").join("");
 
-  $("routeBtns").innerHTML = E.ROUTE_ORDER.map((key) => {
-    const r = E.ROUTES[key];
-    return '<button class="btn" data-route="' + key + '">' +
-      '<span class="icon s36" data-icon="' + r.iconIndex + '" style="background-position:' + (r.iconIndex * 20) + '% 0"></span>' +
-      "<span>" + r.name + "</span><small>" + r.desc + "</small></button>";
-  }).join("");
-  document.querySelectorAll("[data-route]").forEach((b) => {
-    b.addEventListener("click", () => onRoute(b.dataset.route));
-    b.addEventListener("touchend", () => { if (AC && AC.state === "suspended") AC.resume(); });
-  });
+  const ev = E.pendingEvent(s);
+  if (ev) {
+    $("eventBox").style.display = "flex";
+    $("actionsCap").style.display = "none";
+    $("routeBtns").style.display = "none";
+    $("retreatBtn").style.display = "none";
+    $("eventTitle").textContent = "【出来事】" + ev.title;
+    $("eventText").textContent = ev.text;
+    $("eventBtns").innerHTML = ev.choices.map((c) =>
+      '<button class="btn" data-event="' + c.key + '"><span>' + c.label + "</span><small>" + c.desc + "</small></button>").join("");
+    document.querySelectorAll("[data-event]").forEach((b) => {
+      b.addEventListener("click", () => onEventChoice(b.dataset.event));
+    });
+  } else {
+    $("eventBox").style.display = "none";
+    $("actionsCap").style.display = "";
+    $("routeBtns").style.display = "flex";
+    $("retreatBtn").style.display = "";
+    $("routeBtns").innerHTML = E.ROUTE_ORDER.map((key) => {
+      const r = E.ROUTES[key];
+      const f = E.forecast(s, key);
+      const fc = f.label === "安全" ? "fc-safe" : f.label === "注意" ? "fc-warn" : "fc-danger";
+      return '<button class="btn" data-route="' + key + '">' +
+        '<span class="icon s36" data-icon="' + r.iconIndex + '" style="background-position:' + (r.iconIndex * 20) + '% 0"></span>' +
+        "<span>" + r.name + '</span><small>' + r.desc + "／遭難の見込み 約" + Math.round(f.pAny * 100) +
+        '% <span class="' + fc + '">（' + f.label + "）</span></small></button>";
+    }).join("");
+    document.querySelectorAll("[data-route]").forEach((b) => {
+      b.addEventListener("click", () => onRoute(b.dataset.route));
+      b.addEventListener("touchend", () => { if (AC && AC.state === "suspended") AC.resume(); });
+    });
+  }
 
   $("log").textContent = s.logs.slice(-30).join("\n");
   $("log").scrollTop = $("log").scrollHeight;
 }
 
 /* ---------- 操作 ---------- */
+function onEventChoice(key) {
+  if (!engine || engine.state.status !== "running") return;
+  playSfx("click");
+  E.chooseEvent(engine, key);
+  saveGame();
+  render();
+}
+
 function onRoute(key) {
   if (!engine || engine.state.status !== "running") return;
   playSfx("click");

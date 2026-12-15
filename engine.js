@@ -1,4 +1,4 @@
-/* EXPEDITION CROWN ― The Royal Survey: engine.js (v0.2.6)
+/* EXPEDITION CROWN ― The Royal Survey: engine.js (v0.3.0)
 方式B（独自計算）。数値の出典は BUILD-NOTES.md を参照。
 - 隊員・初期物資・ノード・経路効果・遭難リスク: 個別ZIP版試作
 expedition_crown_prototype.js + standalone_adapter.js（正本の組）
@@ -9,7 +9,7 @@ expedition_crown_prototype.js + standalone_adapter.js（正本の組）
 "use strict";
 
 var SAVE_KEY = "expedition_crown_save_v1";
-var VERSION = "0.2.6";
+var VERSION = "0.3.0";
 
 /* ---------- standalone_adapter.js 由来の基本関数（数値そのまま） ---------- */
 function clampStat(v, min, max) {
@@ -94,6 +94,85 @@ survey_priority:{ id: "survey_priority", name: "観測優先", iconIndex: 5, foo
 };
 var ROUTE_ORDER = ["safe_detour", "ridge_direct", "survey_priority"];
 
+/* ---------- 隊員の役割効果（v0.3.0、2026-12-15 ユーザー採用） ----------
+生存している間だけ効く。消費・測量・危険の実効値は effectiveRoute() に一本化し、
+実処理（stepRoute）と見込み表示（forecast）で同じ式を使う。 */
+var ROLE_FX = {
+  arthur: "統率：全員の遭難リスク低下",
+  clara: "記録保持の要（部分達成の条件）",
+  theo: "観測補助：測量進捗の伸び+5",
+  gaspard: "荷頭：燃料の消費-2",
+  nora: "装備係：装備の消費-2",
+  emil: "調理・配給：食料の消費-2",
+  viktor: "山案内：尾根直登の危険を軽減",
+  ines: "斥候：天候の影響を軽減",
+  hugo: "スポンサー代理：帰還時の評価+10"
+};
+function actorAlive(state, id) {
+  for (var i = 0; i < state.actors.length; i++) if (state.actors[i].id === id) return state.actors[i].alive;
+  return false;
+}
+function effectiveRoute(state, route) {
+  var food = route.food + (actorAlive(state, "emil") ? 2 : 0);
+  var fuel = route.fuel + (actorAlive(state, "gaspard") ? 2 : 0);
+  var gear = route.gear + (actorAlive(state, "nora") ? 2 : 0);
+  var survey = route.survey ? route.survey + (actorAlive(state, "theo") ? 5 : 0) : 0;
+  var riskMod = route.riskMod;
+  if (route.id === "ridge_direct" && actorAlive(state, "viktor")) riskMod = 0.02;
+  return {
+    food: Math.min(0, food), fuel: Math.min(0, fuel), gear: Math.min(0, gear),
+    survey: survey, riskMod: riskMod,
+    weatherFactor: actorAlive(state, "ines") ? 0.30 : 0.45,
+    leadBonus: actorAlive(state, "arthur") ? -0.02 : 0
+  };
+}
+
+/* ---------- 地点イベント（v0.3.0、2026-12-15 ユーザー採用） ----------
+特定の地点に着いたら、経路を選ぶ前に2択の判断を挟む。
+legRiskMod は選んだ行程1回分だけ遭難判定に効き、stepRoute で消費される。 */
+var EVENTS = {
+  3: { nodeId: 3, title: "クレバス帯", text: "氷河の取り付きで、クレバス帯に差し掛かった。",
+       choices: [
+         { key: "a", label: "装備を点検して進む", desc: "装備-6／この行程の危険低下", gear: -6, legRiskMod: -0.05 },
+         { key: "b", label: "そのまま強行する", desc: "消費なし／この行程の危険上昇", legRiskMod: 0.04 }
+       ] },
+  5: { nodeId: 5, title: "休息の判断", text: "最終ベースキャンプ。山頂へ向け、隊をどう整えるか。",
+       choices: [
+         { key: "a", label: "しっかり休ませる", desc: "燃料-6／全員の恐怖-8・怒り-5", fuel: -6, delta: { fear: -8, wrath: -5 } },
+         { key: "b", label: "観測を進める", desc: "測量進捗+10", survey: 10 }
+       ] },
+  8: { nodeId: 8, title: "悪天候の兆し", text: "帰路の氷河で、天候悪化の兆しが見える。",
+       choices: [
+         { key: "a", label: "停滞してやり過ごす", desc: "食料-6・燃料-6／この行程の危険低下", food: -6, fuel: -6, legRiskMod: -0.06 },
+         { key: "b", label: "強行して進む", desc: "消費なし／この行程の危険上昇", legRiskMod: 0.05 }
+       ] }
+};
+function pendingEvent(state) {
+  if (!state || state.status !== "running") return null;
+  var node = NODES[state.turn];
+  if (!node) return null;
+  var ev = EVENTS[node.nodeId];
+  if (!ev) return null;
+  return state.eventTurn === state.turn ? null : ev;
+}
+function chooseEvent(engine, key) {
+  var state = engine.state;
+  var ev = pendingEvent(state);
+  if (!ev) return state;
+  var ch = null;
+  for (var i = 0; i < ev.choices.length; i++) if (ev.choices[i].key === key) ch = ev.choices[i];
+  if (!ch) return state;
+  if (ch.food) state.supplies.food = Math.max(0, state.supplies.food + ch.food);
+  if (ch.fuel) state.supplies.fuel = Math.max(0, state.supplies.fuel + ch.fuel);
+  if (ch.gear) state.supplies.gear = Math.max(0, state.supplies.gear + ch.gear);
+  if (ch.survey) state.surveyProgress = clampStat(state.surveyProgress + ch.survey);
+  if (ch.delta) for (var j = 0; j < state.actors.length; j++) if (state.actors[j].alive) applyActorDelta(state.actors[j], ch.delta);
+  state.legRiskMod = ch.legRiskMod || 0;
+  state.eventTurn = state.turn;
+  state.logs.push("　" + ev.title + " ― " + ch.label + "。");
+  return state;
+}
+
 function deepClone(o) { return JSON.parse(JSON.stringify(o));}
 
 function aliveCount(state) {
@@ -139,6 +218,8 @@ var c = deepClone(a); c.alive = true; return c;
 }),
 supplies: { food: 100, fuel: 80, gear: 60},
 surveyProgress: 20,
+eventTurn: -1, // イベントを処理済みの行程（未処理は -1）
+legRiskMod: 0, // イベント選択による、この行程限りの危険補正
 crownPlanted: false,
 retreatedEarly: false,
 surveyRecord: null, // hasSurveyRecord() の結果（撤退時に true/false を確定）
@@ -152,19 +233,21 @@ return { state: state, rng: rng};
 function stepRoute(engine, routeKey) {
 var state = engine.state;
 if (state.status!== "running") return state;
+if (pendingEvent(state)) return state; /* イベント未処理の間は進めない */
 var rng = engine.rng || Math.random;
 var node = NODES[state.turn];
 var route = ROUTES[routeKey] || ROUTES.safe_detour;
+var eff = effectiveRoute(state, route);
 
 state.logs.push("" + node.name + " ― 経路： " + route.name);
 
 /* 物資消費（food / fuel は試作どおり。
 gear は 2026-12-14 ユーザー採用の提案：尾根直登で大きく減る
-（安全迂回-3／観測優先-5／尾根直登-8） */
-state.supplies.food = Math.max(0, state.supplies.food + route.food);
-state.supplies.fuel = Math.max(0, state.supplies.fuel + route.fuel);
-state.supplies.gear = Math.max(0, state.supplies.gear + route.gear);
-if (route.survey) state.surveyProgress = clampStat(state.surveyProgress + route.survey);
+（安全迂回-3／観測優先-5／尾根直登-8）。役割効果は eff 側で反映済み */
+state.supplies.food = Math.max(0, state.supplies.food + eff.food);
+state.supplies.fuel = Math.max(0, state.supplies.fuel + eff.fuel);
+state.supplies.gear = Math.max(0, state.supplies.gear + eff.gear);
+if (eff.survey) state.surveyProgress = clampStat(state.surveyProgress + eff.survey);
 
 for (var i = 0; i < state.actors.length; i++) {
 if (state.actors[i].alive) applyActorDelta(state.actors[i], route.delta);
@@ -183,12 +266,13 @@ state.logs.push("　物資が底を突いた。隊の動揺が広がる。");
 for (var k = 0; k < state.actors.length; k++) {
 var a = state.actors[k];
 if (!a.alive) continue;
-var risk = computeRebellionRisk(a, node.weatherRisk * 0.45 + route.riskMod + shortagePenalty);
-if (rng() < risk * 0.175) { /* 遭難係数：試作 0.25 → 0.175（2026-12-14 ユーザー決定のバランス調整。各20,000回実測で最良経路の完全勝利 約24%→約5割が目安） */
+var risk = computeRebellionRisk(a, node.weatherRisk * eff.weatherFactor + eff.riskMod + (state.legRiskMod || 0) + shortagePenalty + eff.leadBonus);
+if (rng() < risk * 0.22) { /* 遭難係数：試作 0.25 → 0.175（v0.2）→ 0.22（v0.3、役割効果で下がった危険を相殺し、最良経路の完全勝利を約5割に維持。各20,000回実測） */
 a.alive = false;
 state.logs.push("　アクシデント：" + a.name + "（" + a.role + "）が離脱・遭難した。");
 }
 }
+state.legRiskMod = 0;
 
 state.turn += 1;
 
@@ -216,6 +300,53 @@ state.logs.push("帰還したが、完全勝利の条件（測量標設置＋生
 }
 }
 return state;
+}
+
+/* ---------- 遭難の見込み（v0.3.0、2026-12-15 ユーザー採用） ----------
+stepRoute と同じ式で、その経路を選んだ場合に「誰か1名以上が遭難する確率」と
+「遭難者数の期待値」を返す。状態は変更しない（実処理と式を共有するため
+effectiveRoute を使い、物資消費後の枯渇・経路による状態変化まで含めて見積もる）。 */
+function forecast(state, routeKey) {
+var node = NODES[state.turn];
+var route = ROUTES[routeKey] || ROUTES.safe_detour;
+var eff = effectiveRoute(state, route);
+var food = Math.max(0, state.supplies.food + eff.food);
+var fuel = Math.max(0, state.supplies.fuel + eff.fuel);
+var gear = Math.max(0, state.supplies.gear + eff.gear);
+var shortage = (food === 0 ? 0.14 : 0) + (fuel === 0 ? 0.14 : 0) + (gear === 0 ? 0.14 : 0);
+var surviveAll = 1, expected = 0;
+for (var i = 0; i < state.actors.length; i++) {
+var a = state.actors[i];
+if (!a.alive) continue;
+var ghost = { stats: {} };
+for (var j = 0; j < STAT_KEYS.length; j++) ghost.stats[STAT_KEYS[j]] = a.stats[STAT_KEYS[j]];
+applyActorDelta(ghost, route.delta);
+if (shortage > 0) applyActorDelta(ghost, { wrath: 6, fear: 7 });
+var risk = computeRebellionRisk(ghost, node.weatherRisk * eff.weatherFactor + eff.riskMod + (state.legRiskMod || 0) + shortage + eff.leadBonus);
+var p = risk * 0.22;
+expected += p;
+surviveAll *= (1 - p);
+}
+var pAny = 1 - surviveAll;
+var label = pAny < 0.28 ? "安全" : pAny < 0.48 ? "注意" : "危険";
+return { pAny: pAny, expected: expected, label: label };
+}
+
+/* ---------- 遠征の評価（v0.3.0、2026-12-15 ユーザー採用） ----------
+終了時に、測量進捗・生存者・測量標・完全勝利・報告（ヒューゴ生存）で採点する。
+測量進捗が完全勝利以外でも意味を持つようにするための評価軸。 */
+function evaluate(state) {
+var alive = aliveCount(state);
+var parts = {
+survey: state.surveyProgress,
+survivors: alive * 10,
+marker: state.crownPlanted ? 30 : 0,
+victory: state.outcome === "victory" ? 50 : 0,
+report: actorAlive(state, "hugo") ? 10 : 0
+};
+var score = parts.survey + parts.survivors + parts.marker + parts.victory + parts.report;
+var rank = score >= 230 ? "S" : score >= 190 ? "A" : score >= 150 ? "B" : score >= 110 ? "C" : "D";
+return { score: score, rank: rank, parts: parts };
 }
 
 /* 途中撤退：帰還扱いで終了する。部分達成の成立は hasSurveyRecord() の
@@ -273,6 +404,13 @@ createSeededRng: createSeededRng,
 createGame: createGame,
 stepRoute: stepRoute,
 retreat: retreat,
+ROLE_FX: ROLE_FX,
+EVENTS: EVENTS,
+pendingEvent: pendingEvent,
+chooseEvent: chooseEvent,
+effectiveRoute: effectiveRoute,
+forecast: forecast,
+evaluate: evaluate,
 aliveCount: aliveCount,
 currentNode: currentNode,
 hasSurveyRecord: hasSurveyRecord,
